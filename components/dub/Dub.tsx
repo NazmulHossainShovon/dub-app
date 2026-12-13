@@ -9,6 +9,8 @@ import UploadSection from './UploadSection';
 import ProgressSection from './ProgressSection';
 import ActionButtons from './ActionButtons';
 import LanguageVoiceSelection from './LanguageVoiceSelection';
+import SuccessMessage from './SuccessMessage';
+import ErrorMessage from './ErrorMessage';
 import { useToast } from '@/hooks/use-toast';
 
 const Dub = () => {
@@ -21,10 +23,38 @@ const Dub = () => {
   const [selectedGender, setSelectedGender] = useState<'male' | 'female'>(
     'female'
   );
-  const [processingStarted, setProcessingStarted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-  const { mutate: processS3Url } = useProcessS3Url();
+  const dubMutation = useProcessS3Url();
+  // The form hides while dubbing and after success; after an error it comes back to retry
+  const processingStarted = dubMutation.isPending || dubMutation.isSuccess;
+
+  const updateSecondsLeft = (secondsLeft?: number) => {
+    if (secondsLeft === undefined) return;
+    dispatch({
+      type: 'sign-in',
+      payload: { ...state.userInfo, secondsLeft },
+    });
+  };
+
+  const startProcessing = (data: {
+    s3Url: string;
+    targetLanguage?: string;
+    voiceGender?: string;
+  }) => {
+    dubMutation.mutate(data, {
+      onSuccess: result => updateSecondsLeft(result.secondsLeft),
+      onError: (err: any) =>
+        updateSecondsLeft(err?.response?.data?.secondsLeft),
+    });
+  };
+
+  const dubErrorMessage = (err: any): string =>
+    err?.response?.data?.message ||
+    (err?.code === 'ERR_NETWORK'
+      ? 'Could not reach the server. Check your connection and try again.'
+      : err?.message) ||
+    'An error occurred while processing the video';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -70,14 +100,7 @@ const Dub = () => {
       setS3Url(imageUrl);
 
       // Update user's secondsLeft in the global store if available
-      if (secondsLeft !== undefined) {
-        const updatedUserInfo = {
-          ...state.userInfo,
-          secondsLeft: secondsLeft,
-        };
-        // Dispatch the sign-in action with updated user info to update the store
-        dispatch({ type: 'sign-in', payload: updatedUserInfo });
-      }
+      updateSecondsLeft(secondsLeft);
 
       // Don't automatically process the video - user will click the "Start Processing" button
     } catch (err: any) {
@@ -110,17 +133,10 @@ const Dub = () => {
     setUploadProgress(0);
     setSelectedLanguage('en');
     setSelectedGender('female');
-    setProcessingStarted(false); // Reset the processing started flag
+    dubMutation.reset();
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-  };
-
-  // Function to call when processing starts - only show the message
-  const handleProcessStart = () => {
-    // Show the processing message
-    setProcessingStarted(true);
-    // Do not reset the form until user clicks Reset button
   };
 
   // Handle language change and update gender if not supported
@@ -182,21 +198,32 @@ const Dub = () => {
               />
             </div>
           </>
+        ) : dubMutation.isSuccess ? (
+          <SuccessMessage
+            mergedVideoUrl={dubMutation.data?.mergedVideoS3Url ?? ''}
+            handleDownload={() =>
+              window.open(dubMutation.data?.mergedVideoS3Url, '_blank')
+            }
+          />
         ) : (
           <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-center">
             <p className="text-blue-800">
-              We have started processing your video and will send the dubbed
-              video download link to your email once we are done.
+              Dubbing your video. This usually takes 1 to 3 minutes. You can
+              leave this page: we will also email you the download link.
             </p>
           </div>
+        )}
+        {dubMutation.isError && (
+          <ErrorMessage
+            error={{ message: dubErrorMessage(dubMutation.error) }}
+          />
         )}
         <ActionButtons
           handleReset={handleReset}
           s3Url={s3Url}
-          processS3Url={processS3Url}
+          processS3Url={startProcessing}
           selectedLanguage={selectedLanguage}
           selectedGender={selectedGender}
-          onProcessStart={handleProcessStart}
           processingStarted={processingStarted}
         />
       </div>

@@ -29,6 +29,7 @@ interface DubResponse {
 interface S3DubResponse {
   success: boolean;
   mergedVideoS3Url?: string;
+  secondsLeft?: number;
 }
 
 export const useProcessYoutubeUrl = () => {

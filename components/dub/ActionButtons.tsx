@@ -6,7 +6,6 @@ interface ActionButtonsProps {
   processS3Url: (data: { s3Url: string; targetLanguage?: string; voiceGender?: string }) => void;
   selectedLanguage: string;
   selectedGender: 'male' | 'female';
-  onProcessStart: () => void; // Function to call when processing starts
   processingStarted: boolean; // Whether processing has started
 }
 
@@ -16,7 +15,6 @@ const ActionButtons: React.FC<ActionButtonsProps> = ({
   processS3Url,
   selectedLanguage,
   selectedGender,
-  onProcessStart,
   processingStarted
 }) => {
   return (
@@ -35,7 +33,6 @@ const ActionButtons: React.FC<ActionButtonsProps> = ({
             type="button"
             onClick={() => {
               processS3Url({ s3Url, targetLanguage: selectedLanguage, voiceGender: selectedGender });
-              onProcessStart(); // Set processing started state when clicked
             }}
             className="bg-black hover:bg-black/80 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-300 flex-1"
           >
