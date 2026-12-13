@@ -1,9 +1,5 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
-
-interface DubRequest {
-  youtubeUrl: string;
-}
 
 interface S3DubRequest {
   s3Url: string;
@@ -11,41 +7,61 @@ interface S3DubRequest {
   voiceGender?: string;
 }
 
-interface DubResponse {
-  message: string;
-  success: boolean;
-  data?: {
-    youtubeUrl: string;
-    videoId: string;
-    videoInfo: {
-      title: string;
-      thumbnail: string;
-      duration: string;
-    };
-  };
+export type DubJobStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export interface DubJob {
+  id: string;
+  status: DubJobStatus;
+  targetLanguage: string;
+  voiceGender: string;
+  resultUrl?: string;
+  error?: string;
+  createdAt: string;
+  finishedAt?: string;
+  expiresAt?: string;
 }
 
-// Interface for the S3 processing response
-interface S3DubResponse {
+interface DubJobResponse {
   success: boolean;
-  mergedVideoS3Url?: string;
+  job: DubJob;
   secondsLeft?: number;
 }
 
-export const useProcessYoutubeUrl = () => {
-  return useMutation<DubResponse, Error, DubRequest>({
-    mutationFn: async (data: DubRequest) => {
-      const response = await apiClient.post<DubResponse>('/api/dub', data);
+const isFinished = (job?: DubJob) =>
+  job?.status === 'done' || job?.status === 'failed';
+
+/** Saves a dub job; the backend runs it in the background */
+export const useProcessS3Url = () => {
+  return useMutation<DubJobResponse, Error, S3DubRequest>({
+    mutationFn: async (data: S3DubRequest) => {
+      const response = await apiClient.post<DubJobResponse>('/api/dub/s3', data);
       return response.data;
     },
   });
 };
 
-export const useProcessS3Url = () => {
-  return useMutation<S3DubResponse, Error, S3DubRequest>({
-    mutationFn: async (data: S3DubRequest) => {
-      const response = await apiClient.post<S3DubResponse>('/api/dub/s3', data);
+/** One dub job, asked for again every few seconds until it's done or failed */
+export const useDubJob = (jobId?: string) => {
+  return useQuery<DubJobResponse>({
+    queryKey: ['dub-job', jobId],
+    queryFn: async () => {
+      const response = await apiClient.get<DubJobResponse>(
+        `/api/dub/jobs/${jobId}`
+      );
       return response.data;
+    },
+    enabled: !!jobId,
+    refetchInterval: query => (isFinished(query.state.data?.job) ? false : 4000),
+  });
+};
+
+/** The user's most recent dub jobs */
+export const useRecentDubs = () => {
+  return useQuery<DubJob[]>({
+    queryKey: ['dub-jobs'],
+    queryFn: async () => {
+      const response = await apiClient.get<{ jobs: DubJob[] }>('/api/dub/jobs');
+      return response.data.jobs;
     },
   });
 };

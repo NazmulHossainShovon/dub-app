@@ -1,20 +1,41 @@
 import apiClient from '@/lib/api-client';
 
-// Function to get video duration from file
-const getVideoDuration = (file: File): Promise<number> => {
-  return new Promise((resolve, reject) => {
+// Video type from the file extension, for files the browser gives no type (often MKV, FLV...)
+const VIDEO_TYPES: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  mkv: 'video/x-matroska',
+  webm: 'video/webm',
+  avi: 'video/x-msvideo',
+  wmv: 'video/x-ms-wmv',
+  flv: 'video/x-flv',
+  mpeg: 'video/mpeg',
+  mpg: 'video/mpeg',
+  '3gp': 'video/3gpp',
+  '3g2': 'video/3gpp2',
+};
+
+/** The file's type, or one guessed from its extension; '' if unknown */
+export const fileContentType = (file: File): string =>
+  file.type || VIDEO_TYPES[file.name.split('.').pop()?.toLowerCase() ?? ''] || '';
+
+// Video duration in seconds, or undefined if the browser can't read this format.
+// That's fine: the server measures the real duration before charging.
+const getVideoDuration = (file: File): Promise<number | undefined> => {
+  return new Promise(resolve => {
     const video = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const done = (duration?: number) => {
+      URL.revokeObjectURL(url);
+      resolve(duration !== undefined && Number.isFinite(duration) ? duration : undefined);
+    };
     video.preload = 'metadata';
-    
-    video.onloadedmetadata = () => {
-      resolve(video.duration);
-    };
-    
-    video.onerror = () => {
-      reject(new Error('Could not get video duration'));
-    };
-    
-    video.src = URL.createObjectURL(file);
+    video.onloadedmetadata = () => done(video.duration);
+    video.onerror = () => done();
+    // Some formats never fire either event
+    setTimeout(() => done(), 5000);
+    video.src = url;
   });
 };
 
@@ -28,19 +49,13 @@ export const uploadToS3 = async (
   userName: string, 
   onProgress?: (progress: number) => void
 ): Promise<UploadResult> => {
-  // Check if file is a video and get its duration
-  let videoDuration: number | undefined;
-  if (file.type.startsWith('video/')) {
-    try {
-      videoDuration = await getVideoDuration(file);
-    } catch (error) {
-      console.error('Error getting video duration:', error);
-      throw new Error('Could not read video duration');
-    }
-  }
+  const contentType = fileContentType(file);
+  const isVideo = contentType.startsWith('video/');
+  const videoDuration = isVideo ? await getVideoDuration(file) : undefined;
 
-  // Get presigned URL from backend with video duration if applicable
-  let url = `/api/s3/signed-url?contentType=${file.type}&userName=${userName}`;
+  // Videos send their size: the upload link only accepts a file of exactly that size
+  let url = `/api/s3/signed-url?contentType=${encodeURIComponent(contentType)}&userName=${encodeURIComponent(userName)}`;
+  if (isVideo) url += `&fileSize=${file.size}`;
   if (videoDuration !== undefined) {
     url += `&videoDuration=${Math.round(videoDuration)}`;
   }
@@ -82,7 +97,7 @@ export const uploadToS3 = async (
       
       // Start the upload
       xhr.open('PUT', uploadUrl);
-      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.setRequestHeader('Content-Type', contentType);
       xhr.send(file);
     });
 
