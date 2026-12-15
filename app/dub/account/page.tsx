@@ -39,7 +39,8 @@ export default function AccountPage() {
               </h2>
               <div className="text-4xl font-bold text-indigo-600">
                 {userInfo?.secondsLeft !== undefined ? (() => {
-                  const totalMinutes = userInfo.secondsLeft / 60;
+                  // Below 0 after a refund of seconds already used: show 0 (see the note below)
+                  const totalMinutes = Math.max(0, userInfo.secondsLeft) / 60;
                   const minutes = Math.floor(totalMinutes);
                   const seconds = Math.round((totalMinutes - minutes) * 60);
                   return (
@@ -52,6 +53,12 @@ export default function AccountPage() {
               <p className="text-gray-600 mt-2">
                 This is the amount of video dubbing time you have remaining.
               </p>
+              {(userInfo?.secondsLeft ?? 0) < 0 && (
+                <p className="text-amber-700 mt-2">
+                  A refunded purchase took back {-(userInfo?.secondsLeft ?? 0)} seconds you had
+                  already used. Your next purchase covers those first.
+                </p>
+              )}
             </div>
           </div>
         </div>
