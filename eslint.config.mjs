@@ -1,12 +1,15 @@
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import { FlatCompat } from "@eslint/eslintrc";
+import js from "@eslint/js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const compat = new FlatCompat({
   baseDirectory: __dirname,
+  // Needed to load "eslint:recommended" through FlatCompat
+  recommendedConfig: js.configs.recommended,
 });
 
 const eslintConfig = [
@@ -24,10 +27,11 @@ const eslintConfig = [
   {
     rules: {
       "no-use-before-define": "error",
-      "no-unused-vars": "error",
-      indent: ["error", 2],
+      // The TypeScript version understands types; the plain one flags type-only names.
+      // "no-undef" is left to TypeScript, and indentation to Prettier.
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": "error",
       "react/react-in-jsx-scope": "off",
-      "no-undef": "error",
     },
     settings: {
       "import/resolver": {

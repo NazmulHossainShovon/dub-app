@@ -12,7 +12,7 @@ import ActionButtons from './ActionButtons';
 import LanguageVoiceSelection from './LanguageVoiceSelection';
 import SuccessMessage from './SuccessMessage';
 import ErrorMessage from './ErrorMessage';
-import RecentDubs from './RecentDubs';
+import RecentDubs, { CancelDubButton } from './RecentDubs';
 import { useToast } from '@/hooks/use-toast';
 
 const Dub = () => {
@@ -34,7 +34,8 @@ const Dub = () => {
   const jobQuery = useDubJob(jobId);
   const job = jobQuery.data?.job;
   const jobDone = job?.status === 'done';
-  const jobFailed = job?.status === 'failed';
+  // A cancelled dub ends like a failed one: the form comes back with the reason
+  const jobFailed = job?.status === 'failed' || job?.status === 'cancelled';
   const isWorking =
     dubMutation.isPending ||
     (!!jobId && !jobDone && !jobFailed && !jobQuery.isError);
@@ -232,12 +233,19 @@ const Dub = () => {
         ) : (
           <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-center">
             <p className="text-blue-800">
-              {job?.status === 'queued'
-                ? 'Your video is waiting in line to be dubbed.'
-                : 'Dubbing your video. This usually takes 1 to 3 minutes.'}{' '}
-              You can leave this page: we will also email you the download
-              link, and it will be under Recent dubs.
+              {job?.cancelRequested
+                ? 'Cancelling your dub…'
+                : job?.status === 'queued'
+                  ? 'Your video is waiting in line to be dubbed.'
+                  : 'Dubbing your video. This usually takes 1 to 3 minutes.'}{' '}
+              {!job?.cancelRequested &&
+                'You can leave this page: we will also email you the download link, and it will be under Recent dubs.'}
             </p>
+            {job && (
+              <p className="mt-2 text-sm">
+                <CancelDubButton job={job} />
+              </p>
+            )}
           </div>
         )}
         {errorMessage && <ErrorMessage error={{ message: errorMessage }} />}

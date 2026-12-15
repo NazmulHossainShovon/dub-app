@@ -1,13 +1,18 @@
-import React from 'react';
-import { DubJob, useRecentDubs } from '@/hooks/dubHooks';
+import React, { useContext, useEffect } from 'react';
+import { DubJob, useCancelDub, useRecentDubs } from '@/hooks/dubHooks';
+import { Store } from '@/lib/store';
+import { useToast } from '@/hooks/use-toast';
 import { POPULAR_LANGUAGES } from '@/lib/voice-mapping';
 
 const languageName = (code: string) =>
   POPULAR_LANGUAGES.find(l => l.code === code)?.name ?? code;
 
 const StatusText = ({ job }: { job: DubJob }) => {
+  if (job.cancelRequested && job.status === 'running')
+    return <span className="text-gray-500">Cancelling…</span>;
   if (job.status === 'queued') return <span className="text-gray-500">Waiting in line</span>;
   if (job.status === 'running') return <span className="text-blue-600">Dubbing…</span>;
+  if (job.status === 'cancelled') return <span className="text-gray-500">Cancelled</span>;
   if (job.status === 'failed')
     return <span className="text-red-600">{job.error || 'Failed'}</span>;
 
@@ -27,9 +32,47 @@ const StatusText = ({ job }: { job: DubJob }) => {
   );
 };
 
+/** Cancel button for a dub that is waiting or running */
+export const CancelDubButton = ({ job }: { job: DubJob }) => {
+  const cancelDub = useCancelDub();
+  const { toast } = useToast();
+  const canCancel = (job.status === 'queued' || job.status === 'running') && !job.cancelRequested;
+  if (!canCancel) return null;
+  return (
+    <button
+      type="button"
+      className="ml-3 text-red-600 hover:underline disabled:opacity-50"
+      disabled={cancelDub.isPending}
+      onClick={() =>
+        cancelDub.mutate(job.id, {
+          onError: (err: any) =>
+            toast({
+              title: err?.response?.data?.message || 'Could not cancel this dub',
+              variant: 'destructive',
+            }),
+        })
+      }
+    >
+      Cancel
+    </button>
+  );
+};
+
 /** The user's last dubs, so a result isn't lost when the tab is closed */
 const RecentDubs = () => {
-  const { data: jobs } = useRecentDubs();
+  const { state, dispatch } = useContext(Store);
+  const { data } = useRecentDubs();
+  const jobs = data?.jobs;
+  const secondsLeft = data?.secondsLeft;
+
+  // A dub that finished or was refunded changes the balance: show the new one
+  useEffect(() => {
+    if (secondsLeft === undefined || !state.userInfo) return;
+    if (state.userInfo.secondsLeft === secondsLeft) return;
+    dispatch({ type: 'sign-in', payload: { ...state.userInfo, secondsLeft } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secondsLeft]);
+
   if (!jobs || jobs.length === 0) return null;
 
   return (
@@ -44,6 +87,7 @@ const RecentDubs = () => {
             </span>
             <span className="text-right">
               <StatusText job={job} />
+              <CancelDubButton job={job} />
             </span>
           </li>
         ))}
