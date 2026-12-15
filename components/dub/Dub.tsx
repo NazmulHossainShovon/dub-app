@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useContext, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useDubJob, useProcessS3Url } from '@/hooks/dubHooks';
+import { queueText, useDubJob, useProcessS3Url } from '@/hooks/dubHooks';
 import { fileContentType, uploadToS3 } from 'utils/uploadToS3';
 import { isGenderSupportedForLanguage } from '@/lib/voice-mapping';
 import { Store } from '@/lib/store';
@@ -236,7 +236,7 @@ const Dub = () => {
               {job?.cancelRequested
                 ? 'Cancelling your dub…'
                 : job?.status === 'queued'
-                  ? 'Your video is waiting in line to be dubbed.'
+                  ? `Your video is waiting to be dubbed${queueText(job) ? ` (${queueText(job)})` : ''}.`
                   : 'Dubbing your video. This usually takes 1 to 3 minutes.'}{' '}
               {!job?.cancelRequested &&
                 'You can leave this page: we will also email you the download link, and it will be under Recent dubs.'}

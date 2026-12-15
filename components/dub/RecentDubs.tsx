@@ -1,5 +1,5 @@
 import React, { useContext, useEffect } from 'react';
-import { DubJob, useCancelDub, useRecentDubs } from '@/hooks/dubHooks';
+import { DubJob, queueText, useCancelDub, useRecentDubs } from '@/hooks/dubHooks';
 import { Store } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import { POPULAR_LANGUAGES } from '@/lib/voice-mapping';
@@ -10,7 +10,8 @@ const languageName = (code: string) =>
 const StatusText = ({ job }: { job: DubJob }) => {
   if (job.cancelRequested && job.status === 'running')
     return <span className="text-gray-500">Cancelling…</span>;
-  if (job.status === 'queued') return <span className="text-gray-500">Waiting in line</span>;
+  if (job.status === 'queued')
+    return <span className="text-gray-500">Waiting: {queueText(job) || 'in line'}</span>;
   if (job.status === 'running') return <span className="text-blue-600">Dubbing…</span>;
   if (job.status === 'cancelled') return <span className="text-gray-500">Cancelled</span>;
   if (job.status === 'failed')

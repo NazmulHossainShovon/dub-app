@@ -21,7 +21,25 @@ export interface DubJob {
   createdAt: string;
   finishedAt?: string;
   expiresAt?: string;
+  // Only while waiting: place in line (1 = next) and a rough wait in seconds before it starts
+  queuePosition?: number;
+  waitSeconds?: number;
 }
+
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
+};
+
+/** "3rd in line, about 4 minutes" for a waiting dub; empty if the server sent no place */
+export const queueText = (job?: DubJob) => {
+  if (job?.status !== 'queued' || !job.queuePosition) return '';
+  const minutes = Math.round((job.waitSeconds ?? 0) / 60);
+  const when =
+    minutes < 1 ? 'starting soon' : `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
+  return `${ordinal(job.queuePosition)} in line, ${when}`;
+};
 
 interface DubJobResponse {
   success: boolean;
